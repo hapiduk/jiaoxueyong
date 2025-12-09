@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPWM 教学演示：频率与占空比</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', 'Noto Sans SC', sans-serif; }
+        /* 自定义滑块样式 */
+        .slider-thumb::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #ffffff;
+            border: 2px solid currentColor;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+        .slider-thumb::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        .svg-container {
+            transition: opacity 0.3s;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center p-4 sm:p-8">
+
+    <!-- 标题区 -->
+    <div class="max-w-5xl w-full text-center mb-8">
+        <p class="text-slate-600 text-lg">
+            拖动滑块，观察 <span class="text-red-600 font-bold">占空比</span> 和 <span class="text-blue-600 font-bold">频率</span> 对输出波形的影响
+        </p>
+    </div>
+
+    <!-- 主控制面板 -->
+    <div class="max-w-5xl w-full bg-white p-6 sm:p-8 rounded-2xl shadow-xl border border-slate-200 mb-8 grid grid-cols-1 md:grid-cols-2 gap-8">
+        
+        <!-- 控制 1: 电压幅值 (原调制指数) -->
+        <div class="bg-red-50 p-5 rounded-xl border border-red-100">
+            <label for="modulationIndex" class="block mb-4">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-red-800 font-bold text-lg">1. 最大占空比 / 电压幅值</span>
+                    <span id="modulationValue" class="text-2xl font-mono font-bold text-red-600">70%</span>
+                </div>
+                <p class="text-sm text-red-600/80 mb-2">
+                    改变脉冲宽度的<span class="font-bold">上限</span>。占空比越大，输出电压越高。
+                </p>
+            </label>
+            <input type="range" id="modulationIndex" min="0.1" max="1.0" step="0.05" value="0.7" 
+                   class="w-full h-3 bg-red-200 rounded-full appearance-none cursor-pointer slider-thumb text-red-500">
+        </div>
+        
+        <!-- 控制 2: 频率 (原脉冲密度) -->
+        <div class="bg-blue-50 p-5 rounded-xl border border-blue-100">
+            <label for="pulseCount" class="block mb-4">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-blue-800 font-bold text-lg">2. PWM 载波频率 / 密度</span>
+                    <span id="pulseValue" class="text-2xl font-mono font-bold text-blue-600">10</span>
+                </div>
+                <p class="text-sm text-blue-600/80 mb-2">
+                    每半个周期切多少刀。密度越高（频率越高），波形越细腻，越接近正弦波。
+                </p>
+            </label>
+            <input type="range" id="pulseCount" min="4" max="50" value="10" 
+                   class="w-full h-3 bg-blue-200 rounded-full appearance-none cursor-pointer slider-thumb text-blue-500">
+        </div>
+    </div>
+
+    <!-- 可视化绘图区 -->
+    <div class="max-w-5xl w-full bg-white p-2 rounded-2xl shadow-2xl overflow-hidden border border-slate-200 relative">
+        <!-- 图例 -->
+        <div class="absolute top-4 right-6 flex flex-col gap-2 bg-white/90 p-3 rounded-lg shadow-sm border border-slate-100 text-sm z-10">
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 bg-red-500 rounded-sm"></span>
+                <span class="font-bold text-slate-700">目标正弦波 (电压)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-4 h-4 bg-emerald-500/50 border border-emerald-600 rounded-sm"></span>
+                <span class="font-bold text-slate-700">PWM 脉冲 (冲量)</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="w-8 h-0 border-t-4 border-blue-500 border-dashed"></span>
+                <span class="font-bold text-slate-700">惯性输出 (滤波后)</span>
+            </div>
+        </div>
+
+        <svg id="pwm-svg" viewBox="0 0 800 350" class="svg-container w-full h-auto">
+            <!-- 网格背景 -->
+            <defs>
+                <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                    <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#f1f5f9" stroke-width="1"/>
+                </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#grid)" />
+
+            <!-- 坐标轴 -->
+            <line x1="50" y1="175" x2="750" y2="175" stroke="#94a3b8" stroke-width="2" /> <!-- X轴 -->
+            <line x1="50" y1="25" x2="50" y2="325" stroke="#94a3b8" stroke-width="2" />  <!-- Y轴 -->
+            
+            <!-- 轴标签 -->
+            <text x="760" y="180" fill="#64748b" font-weight="bold" font-size="14">t (时间)</text>
+            <text x="20" y="20" fill="#64748b" font-weight="bold" font-size="14">V</text>
+            <text x="30" y="170" fill="#64748b" font-size="12">0</text>
+            <text x="10" y="35" fill="#64748b" font-size="12">Vmax</text>
+            <text x="10" y="325" fill="#64748b" font-size="12">-Vmax</text>
+
+            <!-- 目标正弦波 -->
+            <path id="sine-wave" fill="none" stroke="#ef4444" stroke-width="2.5" opacity="0.8" />
+            
+            <!-- PWM 脉冲组 -->
+            <g id="pwm-pulses"></g>
+            
+            <!-- 平均输出波形 -->
+            <path id="average-wave" fill="none" stroke="#3b82f6" stroke-width="3" stroke-dasharray="8 4" />
+
+        </svg>
+    </div>
+
+    <!-- 教学提示 -->
+    <div class="max-w-5xl w-full mt-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-500">
+        <div class="flex items-start gap-2">
+            <div class="mt-1 w-5 h-5 rounded-full bg-red-100 text-red-600 flex items-center justify-center font-bold text-xs shrink-0">1</div>
+            <p>观察红色曲线：当【最大占空比】增加时，波形变高（电压增大），绿色脉冲也随之变宽。</p>
+        </div>
+        <div class="flex items-start gap-2">
+            <div class="mt-1 w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold text-xs shrink-0">2</div>
+            <p>观察蓝色虚线：当【频率】增加时，绿色脉冲变密，蓝色虚线（电机实际感受到的效果）会越来越平滑，锯齿感消失。</p>
+        </div>
+    </div>
+
+    <script>
+        // 使用 IIFE 隔离作用域
+        (function() {
+            // DOM 元素获取
+            const sineWavePath = document.getElementById('sine-wave');
+            const pwmPulsesGroup = document.getElementById('pwm-pulses');
+            const averageWavePath = document.getElementById('average-wave');
+            const pulseCountInput = document.getElementById('pulseCount');
+            const pulseValueSpan = document.getElementById('pulseValue');
+            const modulationIndexInput = document.getElementById('modulationIndex');
+            const modulationValueSpan = document.getElementById('modulationValue');
+
+            // 绘图常量
+            const X_START = 50;
+            const X_END = 750;
+            const Y_CENTER = 175;
+            const AMPLITUDE_SCALE = 140; // 这里的Vmax对应像素高度
+
+            // 工具函数：Y轴映射
+            function mapY(val) {
+                return Y_CENTER - val * AMPLITUDE_SCALE;
+            }
+
+            // 绘制目标正弦波
+            function drawSineWave(amp) {
+                let d = `M${X_START} ${mapY(0)}`;
+                const steps = 200;
+                for (let i = 0; i <= steps; i++) {
+                    const x = X_START + (X_END - X_START) * (i / steps);
+                    // 绘制2个周期
+                    const angle = (i / steps) * 4 * Math.PI;
+                    const y = Math.sin(angle) * amp;
+                    d += ` L${x} ${mapY(y)}`;
+                }
+                sineWavePath.setAttribute('d', d);
+            }
+
+            // 绘制PWM脉冲和滤波效果
+            function drawPwm(N, amp) {
+                pwmPulsesGroup.innerHTML = '';
+                
+                const numCycles = 2; 
+                // 总脉冲数 = 每半周期N个 * 4个半周期
+                const totalPulses = N * 2 * numCycles;
+                const totalWidth = X_END - X_START;
+                const slotWidth = totalWidth / totalPulses;
+
+                let avgPoints = [];
+
+                for (let i = 0; i < totalPulses; i++) {
+                    // 当前脉冲的时间槽中心
+                    const slotXStart = X_START + i * slotWidth;
+                    const slotXCenter = slotXStart + slotWidth / 2;
+                    
+                    // 计算该位置的正弦值 (作为目标电压)
+                    const progress = i / totalPulses;
+                    const angle = progress * 4 * Math.PI;
+                    const sineVal = Math.sin(angle); // -1 到 1
+
+                    // 这里的 amp (最大占空比) 决定了脉冲宽度的缩放
+                    // 实际占空比 = abs(sineVal) * amp
+                    // SPWM 通常是双极性的或者单极性的，这里为了演示直观，我们做单极性演示：
+                    // 正半周脉冲向上，负半周脉冲向下
+                    
+                    const currentDuty = Math.abs(sineVal) * amp;
+                    
+                    // 限制最小显示宽度，防止脉冲消失看不见
+                    const displayDuty = Math.max(currentDuty, 0.02);
+                    const pulseW = slotWidth * displayDuty;
+                    const pulseX = slotXCenter - pulseW / 2;
+
+                    // 确定脉冲方向 (正/负)
+                    const isPositive = sineVal >= 0;
+                    const pulseY = isPositive ? mapY(1) : mapY(0); 
+                    const pulseH = isPositive ? (Y_CENTER - mapY(1)) : (mapY(-1) - Y_CENTER);
+                    
+                    // 为了SVG绘制矩形，y必须是左上角
+                    // 正脉冲：y = mapY(1), height = AMPLITUDE_SCALE
+                    // 负脉冲：y = Y_CENTER, height = AMPLITUDE_SCALE
+                    
+                    const rectY = isPositive ? mapY(1) : Y_CENTER;
+                    const rectH = AMPLITUDE_SCALE;
+
+                    // 绘制脉冲实体 (半透明)
+                    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                    rect.setAttribute('x', pulseX);
+                    rect.setAttribute('y', rectY);
+                    rect.setAttribute('width', pulseW);
+                    rect.setAttribute('height', rectH);
+                    rect.setAttribute('fill', isPositive ? '#10b981' : '#0ea5e9'); // 正绿负蓝
+                    rect.setAttribute('fill-opacity', 0.6);
+                    rect.setAttribute('rx', 2); // 圆角更美观
+                    pwmPulsesGroup.appendChild(rect);
+
+                    // 记录惯性环节的输出点 (简单近似：就是当前的目标电压)
+                    // 实际惯性环节会有相位滞后，但为了教学“面积等效”，让它们重合更直观
+                    avgPoints.push({ x: slotXCenter, y: sineVal * amp });
+                }
+
+                // 绘制虚线 (平均输出)
+                let dAvg = '';
+                avgPoints.forEach((pt, idx) => {
+                    dAvg += `${idx===0?'M':'L'}${pt.x} ${mapY(pt.y)}`;
+                });
+                averageWavePath.setAttribute('d', dAvg);
+            }
+
+            function update() {
+                const amp = parseFloat(modulationIndexInput.value); // 0.1 - 1.0
+                const N = parseInt(pulseCountInput.value); // 4 - 50
+
+                // 更新显示数值
+                modulationValueSpan.textContent = Math.round(amp * 100) + "%";
+                pulseValueSpan.textContent = N;
+
+                drawSineWave(amp);
+                drawPwm(N, amp);
+            }
+
+            // 启动
+            update();
+            modulationIndexInput.addEventListener('input', update);
+            pulseCountInput.addEventListener('input', update);
+
+        })();
+    </script>
+</body>
+</html>
